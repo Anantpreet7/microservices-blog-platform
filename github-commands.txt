@@ -1,0 +1,27 @@
+# Manual GitHub Commands
+# Run these commands one by one in PowerShell
+
+# 1. Check if Git is installed
+git --version
+
+# 2. Navigate to project
+cd C:\Users\Anantpreet\Desktop\Final
+
+# 3. Initialize Git (if not already done)
+git init
+
+# 4. Add all files
+git add .
+
+# 5. Create commit
+git commit -m "Initial commit: Microservices blogging platform"
+
+# 6. After creating GitHub repo, add remote (replace YOUR_USERNAME and REPO_NAME)
+git remote add origin https://github.com/YOUR_USERNAME/REPO_NAME.git
+
+# 7. Rename branch to main
+git branch -M main
+
+# 8. Push to GitHub
+git push -u origin main
+

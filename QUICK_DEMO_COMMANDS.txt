@@ -1,0 +1,35 @@
+===========================================
+QUICK COPY-PASTE COMMANDS FOR EXAMINER
+===========================================
+
+1. SHOW SERVICES:
+cd C:\Users\Anantpreet\Desktop\Final\backend
+docker compose ps
+
+2. SHOW HEALTH:
+curl http://localhost:8080/health
+curl http://localhost:8080/api/v1/posts/health
+
+3. SHOW API:
+curl http://localhost:8080/api/v1/posts
+
+4. SHOW LOGS:
+docker compose logs gateway --tail 10
+
+5. SHOW DATABASES:
+docker exec -it blog-mongo mongosh
+use userdb
+db.users.find().pretty()
+use postdb
+db.posts.find().pretty()
+exit
+
+6. SHOW FRONTEND:
+Open browser: http://localhost:3000
+
+7. TEST AUTH:
+$body = @{email='alice@example.com';password='password'} | ConvertTo-Json
+Invoke-WebRequest -Uri 'http://localhost:8080/api/v1/auth/login' -Method POST -Body $body -ContentType 'application/json'
+
+===========================================
+

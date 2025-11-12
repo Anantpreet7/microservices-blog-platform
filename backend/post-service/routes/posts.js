@@ -2,90 +2,145 @@ const express = require('express')
 const router = express.Router()
 const Joi = require('joi')
 const Post = require('../models/post')
-const jwt = require('jsonwebtoken')
+const { validateJWT } = require('../middleware/auth')
+const { validate } = require('../middleware/validator')
 
-const JWT_SECRET = process.env.JWT_SECRET || 'supersecret'
+const createSchema = Joi.object({ 
+  title: Joi.string().min(3).max(200).required(), 
+  body: Joi.string().min(3).max(10000).required(), 
+  tags: Joi.array().items(Joi.string().max(50)).max(10).optional() 
+})
 
-function validateJWT(req, res, next) {
-  const auth = req.headers['authorization']
-  if (!auth) return res.status(401).json({ message: 'No authorization header' })
-  const parts = auth.split(' ')
-  if (parts.length !== 2) return res.status(401).json({ message: 'Invalid auth header' })
-  const token = parts[1]
-  try {
-    const payload = jwt.verify(token, JWT_SECRET)
-    req.user = payload
-    next()
-  } catch (err) {
-    return res.status(401).json({ message: 'Invalid token' })
-  }
-}
-
-const createSchema = Joi.object({ title: Joi.string().min(3).required(), body: Joi.string().min(3).required(), tags: Joi.array().items(Joi.string()).optional() })
+const updateSchema = Joi.object({ 
+  title: Joi.string().min(3).max(200).optional(), 
+  body: Joi.string().min(3).max(10000).optional(), 
+  tags: Joi.array().items(Joi.string().max(50)).max(10).optional() 
+})
 
 // List with pagination & sorting
-router.get('/', async (req, res) => {
+router.get('/', async (req, res, next) => {
   try {
     const page = Math.max(1, parseInt(req.query.page || '1'))
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit || '10')))
-    const sort = req.query.sort === 'newest' ? { createdAt: -1 } : { createdAt: 1 }
+    const sortBy = req.query.sort || 'newest'
+    const sort = sortBy === 'oldest' ? { createdAt: 1 } : { createdAt: -1 }
     const skip = (page - 1) * limit
-    const items = await Post.find().sort(sort).skip(skip).limit(limit)
-    res.json({ items, page, limit })
+    
+    // Optional: filter by authorId
+    const filter = {}
+    if (req.query.authorId) {
+      filter.authorId = req.query.authorId
+    }
+    
+    const [items, total] = await Promise.all([
+      Post.find(filter).sort(sort).skip(skip).limit(limit),
+      Post.countDocuments(filter)
+    ])
+    
+    res.json({ 
+      items, 
+      pagination: {
+        page,
+        limit,
+        total,
+        pages: Math.ceil(total / limit)
+      }
+    })
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'Internal error' })
+    next(err)
   }
 })
 
-router.post('/', validateJWT, async (req, res) => {
-  const { error, value } = createSchema.validate(req.body)
-  if (error) return res.status(400).json({ message: error.message })
+// Get post by ID
+router.get('/:id', async (req, res, next) => {
   try {
-    const post = new Post({ ...value, authorId: req.user.sub })
+    const post = await Post.findById(req.params.id)
+    if (!post) {
+      return res.status(404).json({ 
+        error: { 
+          message: 'Post not found',
+          correlationId: req.correlationId 
+        } 
+      })
+    }
+    res.json(post)
+  } catch (err) {
+    next(err)
+  }
+})
+
+// Create post
+router.post('/', validateJWT, validate(createSchema), async (req, res, next) => {
+  try {
+    const post = new Post({ 
+      ...req.body, 
+      authorId: req.user.sub 
+    })
     await post.save()
     res.status(201).json(post)
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'Internal error' })
+    next(err)
   }
 })
 
-router.get('/:id', async (req, res) => {
+// Update post
+router.put('/:id', validateJWT, validate(updateSchema), async (req, res, next) => {
   try {
     const post = await Post.findById(req.params.id)
-    if (!post) return res.status(404).json({ message: 'Not found' })
-    res.json(post)
-  } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'Internal error' })
-  }
-})
-
-router.put('/:id', validateJWT, async (req, res) => {
-  try {
-    const post = await Post.findById(req.params.id)
-    if (!post) return res.status(404).json({ message: 'Not found' })
-    if (post.authorId !== req.user.sub && req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' })
+    if (!post) {
+      return res.status(404).json({ 
+        error: { 
+          message: 'Post not found',
+          correlationId: req.correlationId 
+        } 
+      })
+    }
+    
+    // Check authorization
+    if (post.authorId !== req.user.sub && req.user.role !== 'admin') {
+      return res.status(403).json({ 
+        error: { 
+          message: 'Forbidden: You can only edit your own posts',
+          correlationId: req.correlationId 
+        } 
+      })
+    }
+    
     Object.assign(post, req.body)
     await post.save()
     res.json(post)
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'Internal error' })
+    next(err)
   }
 })
 
-router.delete('/:id', validateJWT, async (req, res) => {
+// Delete post
+router.delete('/:id', validateJWT, async (req, res, next) => {
   try {
     const post = await Post.findById(req.params.id)
-    if (!post) return res.status(404).json({ message: 'Not found' })
-    if (post.authorId !== req.user.sub && req.user.role !== 'admin') return res.status(403).json({ message: 'Forbidden' })
+    if (!post) {
+      return res.status(404).json({ 
+        error: { 
+          message: 'Post not found',
+          correlationId: req.correlationId 
+        } 
+      })
+    }
+    
+    // Check authorization
+    if (post.authorId !== req.user.sub && req.user.role !== 'admin') {
+      return res.status(403).json({ 
+        error: { 
+          message: 'Forbidden: You can only delete your own posts',
+          correlationId: req.correlationId 
+        } 
+      })
+    }
+    
     await post.deleteOne()
     res.json({ ok: true })
   } catch (err) {
-    console.error(err)
-    res.status(500).json({ message: 'Internal error' })
+    next(err)
   }
 })
 

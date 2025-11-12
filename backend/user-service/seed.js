@@ -1,18 +1,55 @@
 const mongoose = require('mongoose')
 const User = require('./models/user')
-const bcrypt = require('bcryptjs')
+const bcrypt = require('bcrypt')
 
-const MONGO = process.env.MONGO_URL || 'mongodb://mongo-user:27017/userdb'
+const MONGO = process.env.MONGO_URL || 'mongodb://mongo:27017/userdb'
 
 async function run() {
-  await mongoose.connect(MONGO, {})
-  console.log('Connected to mongo for seeding')
-  await User.deleteMany({})
-  const pass = await bcrypt.hash('password', 10)
-  await User.create({ email: 'alice@example.com', name: 'Alice', passwordHash: pass, role: 'admin' })
-  await User.create({ email: 'bob@example.com', name: 'Bob', passwordHash: pass })
-  console.log('Seeded users')
-  process.exit(0)
+  try {
+    await mongoose.connect(MONGO, {
+      serverSelectionTimeoutMS: 5000
+    })
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      message: 'Connected to MongoDB for seeding'
+    }))
+    
+    await User.deleteMany({})
+    const pass = await bcrypt.hash('password', 12)
+    
+    await User.create({ 
+      email: 'alice@example.com', 
+      name: 'Alice', 
+      passwordHash: pass, 
+      role: 'admin',
+      handle: 'alice'
+    })
+    
+    await User.create({ 
+      email: 'bob@example.com', 
+      name: 'Bob', 
+      passwordHash: pass,
+      handle: 'bob'
+    })
+    
+    console.log(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      message: 'Seeded users successfully'
+    }))
+    
+    await mongoose.connection.close()
+    process.exit(0)
+  } catch (err) {
+    console.error(JSON.stringify({
+      timestamp: new Date().toISOString(),
+      level: 'error',
+      message: 'Seed error',
+      error: err.message
+    }))
+    process.exit(1)
+  }
 }
 
-run().catch(err => { console.error(err); process.exit(1) })
+run()

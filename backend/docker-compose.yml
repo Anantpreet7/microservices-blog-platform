@@ -1,62 +1,114 @@
 services:
   gateway:
     build: ./gateway
+    container_name: blog-gateway
     ports:
       - "8080:8080"
     environment:
       - PORT=8080
-      - JWT_SECRET=supersecret
+      - JWT_SECRET=${JWT_SECRET:-supersecret}
+      - CORS_ORIGIN=http://localhost:3000
     depends_on:
-      - user
-      - post
-      - comment
+      user:
+        condition: service_healthy
+      post:
+        condition: service_healthy
+      comment:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:8080/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - blognet
+    restart: unless-stopped
 
   user:
     build: ./user-service
+    container_name: blog-user-service
     environment:
       - PORT=3001
       - MONGO_URL=mongodb://mongo:27017/userdb
-      - JWT_SECRET=supersecret
+      - JWT_SECRET=${JWT_SECRET:-supersecret}
+      - JWT_EXPIRY=7d
+      - CORS_ORIGIN=*
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - blognet
+    restart: unless-stopped
 
   post:
     build: ./post-service
+    container_name: blog-post-service
     environment:
       - PORT=3002
       - MONGO_URL=mongodb://mongo:27017/postdb
-      - JWT_SECRET=supersecret
+      - JWT_SECRET=${JWT_SECRET:-supersecret}
+      - CORS_ORIGIN=*
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3002/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - blognet
+    restart: unless-stopped
 
   comment:
     build: ./comment-service
+    container_name: blog-comment-service
     environment:
       - PORT=3003
       - MONGO_URL=mongodb://mongo:27017/commentdb
-      - JWT_SECRET=supersecret
+      - JWT_SECRET=${JWT_SECRET:-supersecret}
+      - CORS_ORIGIN=*
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3003/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     networks:
       - blognet
+    restart: unless-stopped
 
   mongo:
     image: mongo:6.0
+    container_name: blog-mongo
     environment:
       - MONGO_INITDB_DATABASE=admin
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     networks:
       - blognet
+    restart: unless-stopped
 
 volumes:
   mongo-data:
+    driver: local
 
 networks:
   blognet:

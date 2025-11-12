@@ -1,4 +1,4 @@
-.PHONY: up down build seed smoke
+.PHONY: up down build seed smoke verify
 
 up:
 	docker compose up --build -d
@@ -17,3 +17,6 @@ seed:
 
 smoke:
 	node ./scripts/smoke-test.js
+
+verify:
+	node ./scripts/verify-setup.js
